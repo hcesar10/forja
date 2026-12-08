@@ -109,8 +109,8 @@ const aquecimento = () => [
   f(8, 'aquece', 30, { meta: 'Subindo o ritmo' }),
 ];
 
-const voltaCalma = (r) => {
-  const extra = r() < 0.5 ? 11 : 12;
+const voltaCalma = (r, up) => {
+  const extra = up ? 12 : r() < 0.5 ? 11 : 12; // 11 bends forward and down
   const lados = { 11: ['Perna esquerda esticada', 'Perna direita esticada'], 12: ['Tornozelo direito em cima', 'Tornozelo esquerdo em cima'] }[extra];
   return [
     f(8, 'leve', 40, { vel: 0.7, meta: 'Passo leve de um lado para o outro. Baixe a respiração.' }),
@@ -148,15 +148,23 @@ const FLEXAO = [[2, 2, 21], [21, 21, 21], [21, 21, 21, 30], [21, 21, 30, 30], [3
 const TIROS_BASE = [24, 20, 29, 16, 27, 22, 19, 28]; // 19/11: patinador com salto no lugar do avanço (ele quer mais pulo)
 const TIROS = [24, 27, 28, 29, 20, 17, 19, 22];
 const PERNAS = [16, 17, 19, 23, 22, 24, 27, 28, 29];
+// 08/12, user request: a "head up" option for each workout, to train facing the TV (subtitles) and only glance
+// at the phone. Only exercises done standing or upright, eyes forward: no floor, wall, chair or bending forward.
+// Strength: boxing takes the push-up slot and the side step takes the hip hinge. Intervals: fewer jumps at levels 1-2.
+export const HEAD_UP = [1, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 17, 19, 20, 24, 27, 28, 29];
+const UP_CIRC_A = [[16, 20, 17, 19, 5, 24], [16, 20, 17, 19, 5, 24], [27, 20, 17, 19, 5, 24], [27, 20, 17, 19, 5, 24], [27, 20, 17, 19, 5, 24, 28]];
+const UP_TIROS_BASE = [24, 20, 29, 16, 19, 28, 17];
+const UP_TIROS = [24, 27, 28, 29, 20, 17, 19, 16];
 const CFG_A = [{ v: 3, w: 40, p: 10, d: 40, fin: 2 }, { v: 3, w: 45, p: 8, d: 35, fin: 3 }, { v: 4, w: 40, p: 7, d: 30, fin: 2 }, { v: 4, w: 45, p: 6, d: 30 }, { v: 3, w: 50, p: 5, d: 25, fin: 2 }];
 // 19/11: o usuário achou 45 s de recuperação demais e o esforço médio para baixo: tiro mais longo, descanso mais curto.
 const CFG_B = [{ n: 21, f: 35, l: 20 }, { n: 21, f: 40, l: 20 }, { n: 21, f: 40, l: 15 }, { n: 19, f: 45, l: 15 }, { n: 18, f: 50, l: 15 }];
 
-/** Monta um treino. opts: { nivel 1..5, seed (número do dia), descarga (semana 12) } */
+/** Monta um treino. opts: { nivel 1..5, seed (número do dia), descarga (semana 12), headUp (só de pé, olhando para a frente) } */
 export function buildTreino(tipo, opts = {}) {
   const n = Math.min(5, Math.max(1, opts.nivel || 1)) - 1;
   const r = rng((opts.seed || 1) * 31 + tipo.charCodeAt(0));
   const corta = (x) => (opts.descarga ? Math.max(1, Math.round(x * 0.65)) : x);
+  const up = !!opts.headUp;
   let L = [];
 
   const circuito = (ids, c) => {
@@ -173,7 +181,7 @@ export function buildTreino(tipo, opts = {}) {
     }
   };
   const tiros = (qtd, forte, leve, rot) => {
-    const pool = embaralha(n < 2 ? TIROS_BASE : TIROS, r);
+    const pool = embaralha(up ? (n < 2 ? UP_TIROS_BASE : UP_TIROS) : n < 2 ? TIROS_BASE : TIROS, r);
     if (L.length && L[L.length - 1].ex === pool[0]) pool.push(pool.shift()); // não repete o exercício que acabou de fazer
     for (let i = 0; i < qtd; i++) {
       const id = pool[i % pool.length];
@@ -188,15 +196,15 @@ export function buildTreino(tipo, opts = {}) {
 
   if (tipo === 'A') {
     L = aquecimento();
-    circuito(CIRC_A[n], CFG_A[n]);
+    circuito((up ? UP_CIRC_A : CIRC_A)[n], CFG_A[n]);
     if (CFG_A[n].fin) tiros(corta(CFG_A[n].fin), 40, 25, 'FINAL');
-    L.push(...voltaCalma(r));
+    L.push(...voltaCalma(r, up));
     return comPrep(L, CFG_A[n].p);
   }
   if (tipo === 'B') {
     L = aquecimento();
     tiros(corta(CFG_B[n].n), CFG_B[n].f, CFG_B[n].l, 'TIRO');
-    L.push(...voltaCalma(r));
+    L.push(...voltaCalma(r, up));
     return comPrep(L, 8); // 19/11: 4 s era pouco e a voz cobria o bipe
   }
   if (tipo === 'X') {
@@ -215,12 +223,12 @@ export function buildTreino(tipo, opts = {}) {
     f(9, 'mob', 60, { meta: '8 vezes · segure 5 segundos' }),
     f(10, 'mob', 45, { lado: 'Joelho esquerdo no chão' }),
     f(10, 'mob', 45, { lado: 'Joelho direito no chão', espelhar: true }),
-    f(11, 'mob', 45, { lado: 'Perna esquerda esticada' }),
-    f(11, 'mob', 45, { lado: 'Perna direita esticada', espelhar: true }),
+    ...(up ? [] : [f(11, 'mob', 45, { lado: 'Perna esquerda esticada' }), f(11, 'mob', 45, { lado: 'Perna direita esticada', espelhar: true })]),
     f(12, 'mob', 45, { lado: 'Tornozelo direito em cima' }),
     f(12, 'mob', 45, { lado: 'Tornozelo esquerdo em cima', espelhar: true }),
-    f(3, 'circuito', 45, { meta: '12 repetições, devagar' }),
-    ...(tem(26) ? [f(26, 'circuito', 50, { meta: META[26] })] : []),
+    ...(up
+      ? [f(16, 'circuito', 45, { vel: 0.8, meta: '12 repetições, devagar. Aperte o glúteo ao subir.' }), f(17, 'circuito', 50, { vel: 0.8, meta: 'Devagar, alternando as pernas' })]
+      : [f(3, 'circuito', 45, { meta: '12 repetições, devagar' }), ...(tem(26) ? [f(26, 'circuito', 50, { meta: META[26] })] : [])]),
     f(15, 'resp', 45, { meta: 'Puxe em 4 segundos · solte em 6', ritmo: true }),
   ];
   return comPrep(L, 5);

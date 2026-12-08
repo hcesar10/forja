@@ -14,7 +14,7 @@ export const novoEstado = () => ({
   medidas: [], // { d, kg, cintura }
   conquistas: {}, // id: data
   estagioVisto: 0, // último estágio do personagem já comemorado
-  ajustes: { musica: true, voz: true, volMusica: 0.5 },
+  ajustes: { musica: true, voz: true, volMusica: 0.5, headUp: false },
   backupEm: null,
 });
 

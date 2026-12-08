@@ -80,7 +80,7 @@ function telaHoje() {
     const fases = buildTreino(tipo, optsTreino()), r = resumoTreino(fases, S.perfil.kg), t = TREINOS[tipo];
     cartaoTreino = `<section class="cartao treino-dia ${feitoTreino ? 'feito' : ''}" style="--cor:${t.cor}">
       <img src="clips/${String(t.capa).padStart(2, '0')}.jpg" alt="" loading="lazy">
-      <div class="treino-txt"><p class="rot">${feitoTreino ? 'TREINO FEITO' : 'TREINO DE HOJE'} · ${NIVEIS[S.nivelTreino - 1].nome.toUpperCase()}</p>
+      <div class="treino-txt"><p class="rot">${feitoTreino ? 'TREINO FEITO' : 'TREINO DE HOJE'} · ${NIVEIS[S.nivelTreino - 1].nome.toUpperCase()}${headUpTag()}</p>
         <h2>${t.nome}</h2><p class="chips"><span>${icone('relogio')}${r.min} min</span><span>${icone('fogo')}${r.kcal} kcal</span><span>${icone('estrela')}${r.xp} XP</span></p>
         <button class="bt ${feitoTreino ? 'fantasma' : 'primario'} grande" data-a="treino" data-t="${tipo}">${icone('play')}${feitoTreino ? 'Fazer de novo' : 'Começar treino'}</button></div></section>`;
   }
@@ -124,7 +124,8 @@ function linhaMissao(m) {
     <span class="mfim">${m.completa ? icone('check') : `<em>+${m.xp}</em>`}</span></button>`;
 }
 
-const optsTreino = () => ({ nivel: S.nivelTreino, seed: st.numeroDoDia(), descarga: st.semana() % 12 === 0 });
+const optsTreino = () => ({ nivel: S.nivelTreino, seed: st.numeroDoDia(), descarga: st.semana() % 12 === 0, headUp: !!S.ajustes.headUp });
+const headUpTag = () => (S.ajustes.headUp ? ' · CABEÇA RETA' : '');
 
 function telaTreinos() {
   const n = NIVEIS[S.nivelTreino - 1], sem = st.semana();
@@ -377,22 +378,27 @@ function lembretes() {
 }
 
 // ---------- ações
+/** Sheet shown before a workout starts. 08/12: has the head-up switch (train facing the TV). */
+function workoutSheet(tipo) {
+  const fases = buildTreino(tipo, optsTreino()), r = resumoTreino(fases, S.perfil.kg), t = TREINOS[tipo], on = !!S.ajustes.headUp;
+  const exs = [...new Set(fases.filter((x) => !['prep', 'desc', 'aquece', 'leve', 'mob', 'resp'].includes(x.tipo)).map((x) => x.ex))];
+  return `<p class="rot" style="color:${t.cor}">${NIVEIS[S.nivelTreino - 1].nome.toUpperCase()} · ${r.min} MIN · ${r.kcal} KCAL${headUpTag()}</p><h2>${t.nome}</h2>
+      <p class="fraco">${NIVEIS[S.nivelTreino - 1].alvo}</p>
+      <button class="chave ${on ? 'on' : ''}" data-a="head-up" data-t="${tipo}" role="switch" aria-checked="${on}"><span>Cabeça reta<small>Só exercícios de pé, olhando para a frente. Para treinar vendo TV.</small></span><i></i></button>
+      <div class="previa">${exs.map((id) => `<figure><img src="clips/${String(id).padStart(2, '0')}.jpg" alt=""><figcaption>${EX[id].nome}</figcaption></figure>`).join('')}</div>
+      <p class="fraco pequeno">Você precisa de: cadeira firme${exs.some((x) => [7, 23].includes(x)) ? ', um degrau baixo' : ''} e água. Estômago vazio ou 2 horas depois de comer.</p>
+      <button class="bt primario grande" data-a="iniciar" data-t="${tipo}">${icone('play')}Iniciar</button><button class="bt fantasma" data-a="fechar">Agora não</button>`;
+}
+
 const acoes = {
   nada() {},
   fechar,
   marcar(el) { const x = st.marcar(el.dataset.id); if (x) { tocou = { id: el.dataset.id, xp: x.xp }; comemorar(x, x.xp); if (x.completa) depoisDePintar(som.somFeito); redesenhar(); st.pedirPersistencia(); } },
   respirar: abrirRespiracao,
   'resp-sair'() { clearInterval(resp); resp = null; fechar(); },
-  treino(el) {
-    const tipo = el.dataset.t, fases = buildTreino(tipo, optsTreino());
-    const r = resumoTreino(fases, S.perfil.kg), t = TREINOS[tipo];
-    const exs = [...new Set(fases.filter((x) => !['prep', 'desc', 'aquece', 'leve', 'mob', 'resp'].includes(x.tipo)).map((x) => x.ex))];
-    modal(`<p class="rot" style="color:${t.cor}">${NIVEIS[S.nivelTreino - 1].nome.toUpperCase()} · ${r.min} MIN · ${r.kcal} KCAL</p><h2>${t.nome}</h2>
-      <p class="fraco">${NIVEIS[S.nivelTreino - 1].alvo}</p>
-      <div class="previa">${exs.map((id) => `<figure><img src="clips/${String(id).padStart(2, '0')}.jpg" alt=""><figcaption>${EX[id].nome}</figcaption></figure>`).join('')}</div>
-      <p class="fraco pequeno">Você precisa de: cadeira firme${exs.some((x) => [7, 23].includes(x)) ? ', um degrau baixo' : ''} e água. Estômago vazio ou 2 horas depois de comer.</p>
-      <button class="bt primario grande" data-a="iniciar" data-t="${tipo}">${icone('play')}Iniciar</button><button class="bt fantasma" data-a="fechar">Agora não</button>`);
-  },
+  treino(el) { modal(workoutSheet(el.dataset.t)); },
+  // 08/12: head-up switch, redrawn in place so the sheet does not slide in again
+  'head-up'(el) { S.ajustes.headUp = !S.ajustes.headUp; st.salvar(); $('#sobre .folha').innerHTML = workoutSheet(el.dataset.t); redesenhar(); },
   iniciar(el) { fechar(); som.iniciarAudio(); abrirPlayer(el.dataset.t, buildTreino(el.dataset.t, optsTreino()), { aoSair: () => { abas.hidden = false; ir(rota, false); } }); abas.hidden = true; },
   medir: abrirMedida,
   'salvar-medida'() {
